@@ -44,16 +44,21 @@ type Stage struct {
 	// into control flow initializers.
 	maxLines int
 
+	// maxInitLen specifies the maximum single-line header length (in bytes) for moving declarations
+	// into control flow initializers. Values <= 0 disable the limit.
+	maxInitLen int
+
 	// behaviors holds layout and behavioral options.
 	behaviors config.Behaviors
 }
 
 // New creates a [target.Stage].
-func New(p *analysis.Pass, scopes scope.Index, maxlines int, behaviors config.Behaviors) Stage {
+func New(p *analysis.Pass, scopes scope.Index, maxLines, maxInitLen int, behaviors config.Behaviors) Stage {
 	return Stage{
 		Pass:        p,
 		TargetScope: scope.NewTargetScope(scopes),
-		maxLines:    maxlines,
+		maxLines:    maxLines,
+		maxInitLen:  maxInitLen,
 		behaviors:   behaviors,
 	}
 }
@@ -64,7 +69,7 @@ func New(p *analysis.Pass, scopes scope.Index, maxlines int, behaviors config.Be
 func (ts Stage) SelectTargets(ctx context.Context, cf astutil.CurrentFile, body inspector.Cursor, usageData usage.Result) []MoveTarget {
 	defer trace.StartRegion(ctx, "Target").End()
 
-	combine := ts.behaviors.Enabled(config.CombineDeclarations)
+	combine := ts.behaviors.Has(config.CombineDeclarations)
 
 	in := body.Inspector()
 
@@ -85,8 +90,12 @@ func (ts Stage) SelectTargets(ctx context.Context, cf astutil.CurrentFile, body 
 	// Find declarations that become orphaned after other moves.
 	orphanedDeclarations := cm.OrphanedDeclarations(usageData.AllDeclarations())
 
-	// Detect moves with potential side effects.
+	// Detect moves with potential side effects before optional tagging so
+	// unsafe wide moves keep MoveSideEffects instead of becoming Optional.
 	cm.MarkSideEffects(ts.TypesInfo, body)
+
+	// Tag wide and terminal init moves as optional instead of dropping them.
+	cm.MarkOptionalInitMoves(in, cf, ts.maxInitLen, !ts.behaviors.Has(config.TerminalInit))
 
 	// Convert candidates to the final sorted result
 	return cm.SortedMoveTargets(unused, orphanedDeclarations)
@@ -137,6 +146,13 @@ func (ts Stage) CollectCandidates(cm CandidateManager, body inspector.Cursor, cf
 
 		// Find the target AST node for the move
 		targetNode := ts.TargetNode(declScope, safeScope, labelBarrier, onlyBlock)
+		if targetNode != nil && !onlyBlock && ts.maxInitLen > 0 && initField(targetNode) &&
+			exceedsInitLen(cf, declNode, targetNode, ts.maxInitLen) {
+			if blockTarget := ts.TargetNode(declScope, safeScope, labelBarrier, true); blockTarget != nil {
+				targetNode = blockTarget
+			}
+		}
+
 		if targetNode == nil || cf.NoLintComment(declPos) {
 			continue
 		}
@@ -159,8 +175,24 @@ func (ts Stage) CollectCandidates(cm CandidateManager, body inspector.Cursor, cf
 func declInfo(declNode ast.Node, cf astutil.CurrentFile, maxLines int) (identifiers iter.Seq[*ast.Ident], onlyBlock bool) {
 	switch n := declNode.(type) {
 	case *ast.AssignStmt:
-		// Short declarations can go to init fields if they're small enough
-		return astutil.AllAssigned(n), maxLines > 0 && cf.Lines(declNode) > maxLines
+		// Short declarations can go to init fields if they're small enough.
+		blockOnly := maxLines > 0 && cf.Lines(declNode) > maxLines
+
+		// A function literal should not go into an init-field declaration.
+		// The variable is a helper used for readability, not the result of an
+		// action.
+		//
+		// Immediate invocation (`x := func() {...}()`) is unaffected.
+		if !blockOnly {
+			for _, rhs := range n.Rhs {
+				if _, ok := ast.Unparen(rhs).(*ast.FuncLit); ok {
+					blockOnly = true
+					break
+				}
+			}
+		}
+
+		return astutil.AllAssigned(n), blockOnly
 
 	case *ast.DeclStmt:
 		// var declarations can only go to block statements (not init fields)
@@ -170,4 +202,100 @@ func declInfo(declNode ast.Node, cf astutil.CurrentFile, maxLines int) (identifi
 		// Unsupported declaration type
 		return nil, false
 	}
+}
+
+func exceedsInitLen(cf astutil.CurrentFile, declNode, targetNode ast.Node, maxInitLen int) bool {
+	if maxInitLen <= 0 || cf.Lines(declNode) > 1 {
+		return false
+	}
+
+	width, multiline := initHeaderLen(cf, cf.Span(declNode), targetNode)
+
+	return multiline || width > maxInitLen
+}
+
+func initHeaderLen(cf astutil.CurrentFile, initLen int, targetNode ast.Node) (int, bool) {
+	switch n := targetNode.(type) {
+	case *ast.IfStmt:
+		if cf.Lines(n.Cond) > 1 {
+			return 0, true
+		}
+
+		return len("if ") + initLen + len("; ") + cf.Span(n.Cond), false
+
+	case *ast.SwitchStmt:
+		if n.Tag == nil {
+			return len("switch ") + initLen + len(";"), false
+		}
+
+		if cf.Lines(n.Tag) > 1 {
+			return 0, true
+		}
+
+		return len("switch ") + initLen + len("; ") + cf.Span(n.Tag), false
+
+	case *ast.TypeSwitchStmt:
+		if cf.Lines(n.Assign) > 1 {
+			return 0, true
+		}
+
+		return len("switch ") + initLen + len("; ") + cf.Span(n.Assign), false
+
+	case *ast.ForStmt:
+		if (n.Cond != nil && cf.Lines(n.Cond) > 1) || (n.Post != nil && cf.Lines(n.Post) > 1) {
+			return 0, true
+		}
+
+		return len("for ") + initLen + len("; ") + cf.Span(n.Cond) + len("; ") + cf.Span(n.Post), false
+
+	default:
+		return 0, false
+	}
+}
+
+// MarkOptionalInitMoves tags movable candidates that exceed maxInitLen or target
+// an immediately following terminal if/switch initializer as optional.
+func (cm CandidateManager) MarkOptionalInitMoves(in *inspector.Inspector, cf astutil.CurrentFile, maxInitLen int, markTerminal bool) {
+	for decl, m := range cm.candidates {
+		if m.Status != category.MoveAllowed {
+			continue
+		}
+
+		if maxInitLen > 0 && initField(m.TargetNode) && exceedsCandidateInitLen(in, cf, decl, m, maxInitLen) {
+			m.Status = category.MoveWideInit
+			cm.candidates[decl] = m
+
+			continue
+		}
+
+		if markTerminal && len(m.AbsorbedDecls) == 0 && isTerminalInitMove(decl.Cursor(in), m.TargetNode) {
+			m.Status = category.MoveTerminal
+			cm.candidates[decl] = m
+		}
+	}
+}
+
+func exceedsCandidateInitLen(in *inspector.Inspector, cf astutil.CurrentFile, decl astutil.NodeIndex, m MoveCandidate, maxInitLen int) bool {
+	if len(m.AbsorbedDecls) == 0 {
+		return exceedsInitLen(cf, decl.Node(in), m.TargetNode, maxInitLen)
+	}
+
+	return exceedsCombinedInitLen(in, cf, decl, m.AbsorbedDecls, m.TargetNode, maxInitLen)
+}
+
+func isTerminalInitMove(declCursor inspector.Cursor, targetNode ast.Node) bool {
+	switch targetNode.(type) {
+	case *ast.IfStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
+	default:
+		return false
+	}
+
+	next, ok := declCursor.NextSibling()
+	if !ok || next.Node() != targetNode {
+		return false
+	}
+
+	_, hasAfter := next.NextSibling()
+
+	return !hasAfter
 }

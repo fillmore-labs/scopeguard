@@ -21,7 +21,7 @@ import "fillmore-labs.com/scopeguard/internal/config"
 // Counts is the serialized summary of diagnostics returned to API consumers.
 type Counts struct {
 	ByCategory map[Issue]int         `json:"by_category,omitempty" jsonschema:"Issue counts by category (scope, shadow); only present on multi-category tools (analyze)"`
-	BySafety   map[config.Safety]int `json:"by_safety,omitempty"   jsonschema:"Issue counts by safety class (safe, unsafe, breaking)"`
+	BySafety   map[config.Safety]int `json:"by_safety,omitempty"   jsonschema:"Issue counts by safety class (safe, optional, unsafe, breaking)"`
 	Total      int                   `json:"total"                 jsonschema:"Total number of matching issues across the analyzed packages, independent of any limit"`
 	Dropped    int                   `json:"dropped,omitzero"      jsonschema:"Number of items not returned because the response was truncated to the limit; total = returned + dropped"`
 	Applied    int                   `json:"applied"               jsonschema:"Number of edits written to disk. Always 0 for read-only tools (analyze) and for previews"`
@@ -34,7 +34,7 @@ type Facts struct {
 	Counts
 
 	Mode   ProcessMode
-	Filter config.SafetyFilter
+	Filter config.Safety
 }
 
 // AddDiagnostic records one diagnostic into the aggregate counts.

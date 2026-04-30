@@ -21,6 +21,11 @@ import (
 	"fillmore-labs.com/scopeguard/internal/typeutil"
 )
 
+// DefaultMaxInitLen is the default maximum single-line header length
+//
+//	for moving declarations into control-flow initializers.
+const DefaultMaxInitLen = 80
+
 // Options represent configuration runOptions for the scopeguard analyzer.
 type Options struct {
 	Renames typeutil.RenameMap
@@ -31,6 +36,11 @@ type Options struct {
 	// MaxLines specifies the maximum number of lines a declaration can span to be considered for moving
 	// into control flow initializers.
 	MaxLines int
+
+	// MaxInitLen specifies the maximum single-line header length
+	// (in bytes, indentation-independent) for moving declarations
+	// into control-flow initializers. Values <= 0 disable the limit.
+	MaxInitLen int
 
 	// Analyzers represent the Analyzers to be enabled.
 	Analyzers config.Analyzers
@@ -45,9 +55,10 @@ type Options struct {
 // DefaultOptions initializes and returns a new Options instance with default values.
 func DefaultOptions() *Options {
 	return &Options{
-		MaxLines:  -1,
-		Analyzers: config.DefaultAnalyzers(),
-		Behaviors: config.DefaultBehavior(),
-		Filters:   config.NewFilters(config.FilterAll, config.FilterSafe),
+		MaxLines:   -1,
+		MaxInitLen: DefaultMaxInitLen,
+		Analyzers:  config.DefaultAnalyzers,
+		Behaviors:  config.DefaultBehaviors,
+		Filters:    config.NewFilters(config.Safe|config.Unsafe|config.Breaking, config.Safe),
 	}
 }

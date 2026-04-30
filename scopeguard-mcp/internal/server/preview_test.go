@@ -38,7 +38,11 @@ func TestScopePreview(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	dir := filepath.Join(testdata, "all")
 
@@ -124,7 +128,11 @@ func TestShadowPreview(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	dir := filepath.Join(testdata, "rename")
 

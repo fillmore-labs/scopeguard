@@ -37,7 +37,11 @@ func TestAnalyze(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := [...]struct {
 		name      string
@@ -128,7 +132,7 @@ func TestAnalyze(t *testing.T) {
 					t.Errorf("issue[%d]: missing line number", i)
 				}
 
-				if d.Category == engine.IssueUnknown {
+				if d.Category == 0 {
 					t.Errorf("issue[%d]: empty category", i)
 				}
 			}

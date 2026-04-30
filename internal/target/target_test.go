@@ -133,15 +133,133 @@ func collectUsage(t *testing.T, src string) (CandidateManager, usage.Result) {
 	scopes := scope.NewIndex(info)
 	currentFile := astutil.NewCurrentFile(fset, files[0])
 
-	behavior := config.DefaultBehavior()
+	behavior := config.DefaultBehaviors
 	maxlines := -1
 
 	us := usage.New(p, scopes, config.ScopeAnalyzer, behavior)
 	usageData, _ := us.TrackUsage(t.Context(), body, f)
 
-	ts := New(p, scopes, maxlines, behavior)
+	ts := New(p, scopes, maxlines, -1, behavior)
 	cm := NewManager()
 	ts.CollectCandidates(cm, body, currentFile, usageData.AllScopeRanges())
 
 	return cm, usageData
+}
+
+func TestSelectTargetsOptional(t *testing.T) {
+	t.Parallel()
+
+	tests := [...]struct {
+		name       string
+		src        string
+		maxInitLen int
+		wantStatus category.MoveStatus
+	}{
+		{
+			name: "terminal_if",
+			src: `
+				x := 1
+				if x > 0 {
+					_ = x
+				}
+			`,
+			maxInitLen: 80,
+			wantStatus: category.MoveTerminal,
+		},
+		{
+			name: "terminal_switch",
+			src: `
+				x := 1
+				switch x {
+				case 1:
+					_ = x
+				}
+			`,
+			maxInitLen: 80,
+			wantStatus: category.MoveTerminal,
+		},
+		{
+			name: "wide_init",
+			src: `
+				veryLongVariableNameForHeaderWidthCheck := "some moderately long string literal!!"
+				if veryLongVariableNameForHeaderWidthCheck != "" {
+					_ = veryLongVariableNameForHeaderWidthCheck
+				}
+				_ = 1
+			`,
+			maxInitLen: 80,
+			wantStatus: category.MoveWideInit,
+		},
+		{
+			name: "wide_combined",
+			src: `
+				firstVeryLongVariableName := "first moderately long string"
+				secondVeryLongVariableName := "second moderately long string"
+				if firstVeryLongVariableName != secondVeryLongVariableName {
+					_ = firstVeryLongVariableName
+				}
+				_ = 1
+			`,
+			maxInitLen: 80,
+			wantStatus: category.MoveWideInit,
+		},
+		{
+			name: "wide_side_effects",
+			src: `
+				f := func() int { return 1 }
+				veryLongVariableNameForHeaderWidthCheck := f()
+				_ = f()
+				if veryLongVariableNameForHeaderWidthCheck > 0 {
+					_ = veryLongVariableNameForHeaderWidthCheck
+				}
+				_ = 1
+			`,
+			maxInitLen: 60,
+			wantStatus: category.MoveSideEffects,
+		},
+		{
+			name: "terminal_for",
+			src: `
+				i := 0
+				for i < 3 {
+					i++
+				}
+			`,
+			maxInitLen: 80,
+			wantStatus: category.MoveAllowed,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fset, files, f, body := testsource.Parse(t, tt.src)
+			pkg, info := testsource.Check(t, fset, files)
+
+			p := &analysis.Pass{
+				Fset:      fset,
+				Files:     files,
+				TypesInfo: info,
+				Pkg:       pkg,
+			}
+
+			scopes := scope.NewIndex(info)
+			currentFile := astutil.NewCurrentFile(fset, files[0])
+
+			us := usage.New(p, scopes, config.ScopeAnalyzer, config.DefaultBehaviors)
+			usageData, _ := us.TrackUsage(t.Context(), body, f)
+
+			ts := New(p, scopes, -1, tt.maxInitLen, config.DefaultBehaviors)
+
+			if mt := ts.SelectTargets(t.Context(), currentFile, body, usageData); !slices.ContainsFunc(mt, func(m MoveTarget) bool { return m.MoveStatus == tt.wantStatus }) {
+				var got []category.MoveStatus
+				for _, m := range mt {
+					got = append(got, m.MoveStatus)
+				}
+
+				t.Errorf("SelectTargets() statuses = %v, want %v", got, tt.wantStatus)
+			}
+		})
+	}
 }

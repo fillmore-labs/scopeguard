@@ -16,12 +16,14 @@ func _() {
 	_ = x[MoveBlockedShadowed-5]
 	_ = x[MoveBlockedTypeChange-6]
 	_ = x[MoveSideEffects-7]
-	_ = x[MaxMoveStatus-8]
+	_ = x[MoveTerminal-8]
+	_ = x[MoveWideInit-9]
+	_ = x[MaxMoveStatus-10]
 }
 
-const _MoveStatus_name = "movinitypgendecshwtchxstMaxMoveStatus"
+const _MoveStatus_name = "movinitypgendecshwtchxsttrmwidMAX"
 
-var _MoveStatus_index = [...]uint8{0, 3, 6, 9, 12, 15, 18, 21, 24, 37}
+var _MoveStatus_index = [...]uint8{0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33}
 
 func (i MoveStatus) String() string {
 	idx := int(i) - 0

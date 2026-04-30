@@ -30,7 +30,8 @@ import (
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/mcputil"
 )
 
-func addAnalyzeTool(server *mcp.Server) {
+// registerAnalyzeTool registers the "analyze" tool.
+func registerAnalyzeTool(server *mcp.Server) error {
 	tool := &mcp.Tool{
 		Name:        guidance.AnalyzeToolName,
 		Title:       "Analyze",
@@ -41,22 +42,28 @@ func addAnalyzeTool(server *mcp.Server) {
 	overrides := CommonSchemaOverrides
 
 	c := AnalyzeContext{}
-	handler := mcputil.WrapTool(tool, c.Analyze, overrides)
+
+	handler, err := mcputil.WrapTool(tool, c.Analyze, overrides)
+	if err != nil {
+		return err
+	}
 
 	server.AddTool(tool, handler)
+
+	return nil
 }
 
 // AnalyzeContext represents the context used for analyzing scope and shadow issues in Go code.
 type AnalyzeContext struct{}
 
-// AnalyzeArgs are the input arguments of the [Analyze] tool.
+// AnalyzeArgs are the input arguments of the [AnalyzeContext.Analyze] tool.
 type AnalyzeArgs struct {
 	engine.Args
-	Safety *engine.SafetyTiers `json:"safety,omitempty" jsonschema:"Filter returned issues by safety tier: safe, unsafe, breaking. Omit to return all tiers."`
+	Safety *engine.SafetyTiers `json:"safety,omitempty" jsonschema:"Filter returned issues by safety tier: safe, optional, unsafe, breaking. Omit to return all tiers."`
 	Limit  *int                `json:"limit,omitempty"  jsonschema:"Maximum number of issues to return. Omit for the default (50). Use the summary fields for totals when results are truncated."`
 }
 
-// AnalyzeResult is the result of the [Analyze] tool.
+// AnalyzeResult is the result of the [AnalyzeContext.Analyze] tool.
 type AnalyzeResult struct {
 	Message  string            `json:"message"            jsonschema:"Summary of the analysis results."`
 	Summary  engine.Counts     `json:"summary"            jsonschema:"Aggregate counts across all matching issues (pre-truncation)."`
@@ -68,9 +75,9 @@ type AnalyzeResult struct {
 type AnalyzeIssue struct {
 	Message  string       `json:"message"          jsonschema:"Description of the issue"`
 	Category engine.Issue `json:"category"         jsonschema:"Issue category: scope or shadow"`
-	Reason   string       `json:"reason,omitempty" jsonschema:"Why the suggested fix would be unsafe or breaking; empty when the fix is safe"`
+	Reason   string       `json:"reason,omitempty" jsonschema:"Why the suggested fix is optional, unsafe, or breaking; empty when the fix is safe"`
 	engine.Position
-	Safety config.Safety `json:"safety" jsonschema:"Safety tier of the suggested fix: safe, unsafe, or breaking"`
+	Safety config.Safety `json:"safety" jsonschema:"Safety tier of the suggested fix: safe, optional, unsafe, or breaking"`
 }
 
 // Compare compares two AnalyzeIssue instances lexicographically by file path and numerically by line number.
@@ -83,14 +90,15 @@ func (AnalyzeContext) Analyze(ctx context.Context, _ *mcp.CallToolRequest, args 
 	filter := args.Safety.Filter()
 
 	r := &run.Options{
-		Analyzers: config.ScopeAnalyzer | config.ShadowAnalyzer,
-		Behaviors: config.FirstUseOnly | config.CombineDeclarations,
-		Functions: args.Functions,
-		MaxLines:  maxLines,
-		Filters:   config.NewFilters(filter, config.FilterNothing), // No fixes for analyze
+		Analyzers:  config.ScopeAnalyzer | config.ShadowAnalyzer,
+		Behaviors:  config.FirstUseOnly | config.CombineDeclarations,
+		Functions:  args.Functions,
+		MaxLines:   maxLines,
+		MaxInitLen: run.DefaultMaxInitLen,
+		Filters:    config.NewFilters(filter, config.Nothing), // No fixes for analyze
 	}
 
-	a := r.New()
+	a := r.Analyzer()
 
 	graph, err := engine.AnalyzePackages(ctx, args.Args, a)
 	if err != nil {
