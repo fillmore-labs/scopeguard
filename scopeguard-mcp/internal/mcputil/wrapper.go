@@ -36,27 +36,24 @@ type wrapperContext[In, Out any] struct {
 }
 
 // WrapTool wraps the provided tool handler into a [mcp.ToolHandler].
-func WrapTool[In, Out any](tool *mcp.Tool, handler ToolHandler[In, Out], overrides map[reflect.Type]*jsonschema.Schema) mcp.ToolHandler {
+func WrapTool[In, Out any](tool *mcp.Tool, handler ToolHandler[In, Out], overrides map[reflect.Type]*jsonschema.Schema) (mcp.ToolHandler, error) {
 	c := wrapperContext[In, Out]{
 		handler: handler,
 	}
 
+	in, out := reflect.TypeFor[In](), reflect.TypeFor[Out]()
+
 	var err error
-	in := reflect.TypeFor[In]()
 
-	tool.InputSchema, c.inputResolved, err = resolvedSchema(in, overrides)
-	if err != nil {
-		panic(fmt.Sprintf("input schema of %s: %v", in, err))
+	if tool.InputSchema, c.inputResolved, err = resolvedSchema(in, overrides); err != nil {
+		return nil, fmt.Errorf("tool %q input schema (%s): %w", tool.Name, in, err)
 	}
 
-	out := reflect.TypeFor[Out]()
-
-	tool.OutputSchema, c.outputResolved, err = resolvedSchema(out, overrides)
-	if err != nil {
-		panic(fmt.Sprintf("output schema of %s: %v", out, err))
+	if tool.OutputSchema, c.outputResolved, err = resolvedSchema(out, overrides); err != nil {
+		return nil, fmt.Errorf("tool %q output schema (%s): %w", tool.Name, out, err)
 	}
 
-	return c.Tool
+	return c.Tool, nil
 }
 
 func (c wrapperContext[In, Out]) Tool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -79,7 +76,7 @@ type wrapperStringContext[In any] struct {
 }
 
 // WrapStringTool wraps the given tool handler with string output into a [mcp.ToolHandler].
-func WrapStringTool[In any](tool *mcp.Tool, handler ToolHandler[In, string], overrides map[reflect.Type]*jsonschema.Schema) mcp.ToolHandler {
+func WrapStringTool[In any](tool *mcp.Tool, handler ToolHandler[In, string], overrides map[reflect.Type]*jsonschema.Schema) (mcp.ToolHandler, error) {
 	c := wrapperStringContext[In]{
 		handler: handler,
 	}
@@ -89,10 +86,10 @@ func WrapStringTool[In any](tool *mcp.Tool, handler ToolHandler[In, string], ove
 
 	tool.InputSchema, c.inputResolved, err = resolvedSchema(in, overrides)
 	if err != nil {
-		panic(fmt.Sprintf("input schema of %s: %v", in, err))
+		return nil, fmt.Errorf("input schema of %s: %w", in, err)
 	}
 
-	return c.Tool
+	return c.Tool, nil
 }
 
 func (c wrapperStringContext[In]) Tool(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -184,11 +181,12 @@ func schemaOf(typ reflect.Type, overrides map[reflect.Type]*jsonschema.Schema) (
 
 	js, err := jsonschema.ForType(typ, &jsonschema.ForOptions{TypeSchemas: overrides})
 	if err != nil {
-		return nil, fmt.Errorf("schema of %T: %w", typ, err)
+		return nil, err
 	}
 
-	if js.Type != "object" {
-		return nil, fmt.Errorf("schema of %T must be 'object', is %s", typ, js.Type)
+	const object = "object"
+	if js.Type != object {
+		return nil, fmt.Errorf("must be %q, is %s", object, js.Type)
 	}
 
 	return js, nil

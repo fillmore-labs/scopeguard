@@ -51,7 +51,7 @@ func nested() {
 func dependent() {
 	x := 1
 	// want "Variable 'y' can be moved to tighter if scope"
-	if y := x + 1 ; x < y {
+	if y := x + 1; x < y {
 		fmt.Println(x, y)
 	}
 }

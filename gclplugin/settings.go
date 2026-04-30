@@ -36,6 +36,12 @@ type Settings struct {
 	Rename *bool `json:"rename,omitzero"`
 	// MaxLines sets the maximum declaration size for moving to control flow initializers.
 	MaxLines *int `json:"max-lines,omitzero"`
+	// MaxInitLen sets the maximum single-line header length (in bytes) for moving declarations
+	// into control flow initializers (heuristic; <= 0 disables).
+	MaxInitLen *int `json:"max-init-len,omitzero"`
+	// TerminalInit allows moving single declarations into immediately following terminal if/switch
+	// initializers (heuristic).
+	TerminalInit *bool `json:"terminal-init,omitzero"`
 
 	// Legacy compatibility
 	Conservative *bool `json:"conservative,omitzero"`
@@ -58,6 +64,8 @@ func (s Settings) Options() []scopeguard.Option {
 	opts = appendOption(opts, s.Combine, scopeguard.WithCombine)
 	opts = appendOption(opts, s.Rename, scopeguard.WithRename)
 	opts = appendOption(opts, s.MaxLines, scopeguard.WithMaxLines)
+	opts = appendOption(opts, s.MaxInitLen, scopeguard.WithMaxInitLen)
+	opts = appendOption(opts, s.TerminalInit, scopeguard.WithTerminalInit)
 
 	return opts
 }

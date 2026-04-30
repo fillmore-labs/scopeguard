@@ -18,16 +18,19 @@ package tools
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/guidance"
-	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/help"
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/mcputil"
+	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/skills"
 )
 
-func addHelpTool(server *mcp.Server) {
+// registerHelpTool registers the "help" tool backed by topics.
+func registerHelpTool(server *mcp.Server, topics skills.Topics) error {
 	tool := &mcp.Tool{
 		Name:        guidance.HelpToolName,
 		Title:       "Help",
@@ -35,29 +38,51 @@ func addHelpTool(server *mcp.Server) {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}
 
-	overrides := CommonSchemaOverrides
+	overrides := HelpSchemaOverrides(topics)
 
-	c := HelpContext{}
-	handler := mcputil.WrapStringTool(tool, c.Help, overrides)
+	c := HelpContext{topics: topics}
+
+	handler, err := mcputil.WrapStringTool(tool, c.Help, overrides)
+	if err != nil {
+		return err
+	}
 
 	server.AddTool(tool, handler)
+
+	return nil
 }
 
-// HelpContext represents a context for retrieving help and reference material in the MCP framework.
-type HelpContext struct{}
+// HelpContext holds the skill topics used to serve the help tool.
+type HelpContext struct {
+	topics skills.Topics
+}
 
 // HelpTopic is a help topic.
 type HelpTopic string
 
-// HelpArgs are the input arguments of the [Help] tool.
+// HelpArgs are the input arguments of the [HelpContext.Help] tool.
 type HelpArgs struct {
 	Topic HelpTopic `json:"topic,omitempty" jsonschema:"Help topic to retrieve. Omit to retrieve all topics concatenated."`
 }
 
 // Help is an MCP tool that returns ScopeGuard reference material for a single
-// topic. The topic is validated upstream by the schema enum.
-func (HelpContext) Help(_ context.Context, _ *mcp.CallToolRequest, args HelpArgs) (string, []mcp.Content, error) {
-	text, err := help.ReadTopic(string(args.Topic))
+// topic, or all topics concatenated when topic is omitted.
+func (c HelpContext) Help(_ context.Context, _ *mcp.CallToolRequest, args HelpArgs) (string, []mcp.Content, error) {
+	topic := string(args.Topic)
+	if topic == "" {
+		text, err := c.readAllTopics()
+		if err != nil {
+			return "", nil, err
+		}
+
+		return text, nil, nil
+	}
+
+	text, err := c.topics.Body(topic)
+	if errors.Is(err, skills.ErrNotFound) {
+		return "", nil, fmt.Errorf("unknown help topic %q; valid topics: %s", topic, strings.Join(c.topics.Names(), ", "))
+	}
+
 	if err != nil {
 		return "", nil, err
 	}
@@ -65,27 +90,20 @@ func (HelpContext) Help(_ context.Context, _ *mcp.CallToolRequest, args HelpArgs
 	return text, nil, nil
 }
 
-// HelpPrefix is the URI prefix used to identify help topic resources.
-const HelpPrefix = "help:///"
+func (c HelpContext) readAllTopics() (string, error) {
+	var b strings.Builder
 
-// helpTopic implements [mcp.ResourceHandler].
-func helpTopic(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-	if !strings.HasPrefix(req.Params.URI, HelpPrefix) {
-		return nil, mcp.ResourceNotFoundError(req.Params.URI)
+	for body, err := range c.topics.Bodies() {
+		if err != nil {
+			return "", err
+		}
+
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+
+		b.WriteString(body)
 	}
 
-	topic := req.Params.URI[len(HelpPrefix):]
-
-	text, err := help.ReadTopic(topic)
-	if err != nil {
-		return nil, mcp.ResourceNotFoundError(req.Params.URI)
-	}
-
-	return &mcp.ReadResourceResult{
-		Contents: []*mcp.ResourceContents{{
-			URI:      req.Params.URI,
-			MIMEType: "text/markdown",
-			Text:     text,
-		}},
-	}, nil
+	return b.String(), nil
 }

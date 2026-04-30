@@ -29,7 +29,8 @@ import (
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/mcputil"
 )
 
-func addShadowTool(server *mcp.Server, s *mcputil.ServerState) {
+// registerShadowTool registers the "shadow" tool.
+func registerShadowTool(server *mcp.Server, state *mcputil.ServerState) error {
 	tool := &mcp.Tool{
 		Name:        guidance.ShadowToolName,
 		Title:       "Shadow",
@@ -38,10 +39,16 @@ func addShadowTool(server *mcp.Server, s *mcputil.ServerState) {
 
 	overrides := CommonSchemaOverrides
 
-	c := &ShadowContext{state: s}
-	handler := mcputil.WrapTool(tool, c.Shadow, overrides)
+	c := ShadowContext{state: state}
+
+	handler, err := mcputil.WrapTool(tool, c.Shadow, overrides)
+	if err != nil {
+		return err
+	}
 
 	server.AddTool(tool, handler)
+
+	return nil
 }
 
 // ShadowContext is a context structure used for managing operations related to renaming shadowed variables.
@@ -49,7 +56,7 @@ type ShadowContext struct {
 	state *mcputil.ServerState
 }
 
-// ShadowArgs are the input arguments of the [Shadow] tool.
+// ShadowArgs are the input arguments of the [ShadowContext.Shadow] tool.
 //
 // Note: this tool uses the `write` boolean to commit changes, distinct from the
 // `apply` slice on the scope tool which lists edit IDs.
@@ -60,7 +67,7 @@ type ShadowArgs struct {
 	Write   bool               `json:"write,omitzero"    jsonschema:"Write the renames to disk. Omit (default) for preview: returns unified diffs without writing. Set true to commit the renames into the source files."`
 }
 
-// ShadowResult is the result of the [Shadow] tool.
+// ShadowResult is the result of the [ShadowContext.Shadow] tool.
 type ShadowResult struct {
 	Message  string            `json:"message"            jsonschema:"Summary of what was found or applied"`
 	Summary  engine.Counts     `json:"summary"            jsonschema:"Aggregate counts across all renames (pre-truncation, pre-filter)"`
@@ -78,7 +85,7 @@ type ShadowEdit struct {
 
 // Shadow is an MCP tool to rename shadowed variables.
 func (c ShadowContext) Shadow(ctx context.Context, req *mcp.CallToolRequest, args ShadowArgs) (*ShadowResult, []mcp.Content, error) {
-	filter := config.FilterAll // renames are safe
+	filter := config.All // renames are safe
 
 	behaviors := config.FirstUseOnly | config.RenameVariables
 	processMode := engine.ProcessPreview
@@ -89,15 +96,16 @@ func (c ShadowContext) Shadow(ctx context.Context, req *mcp.CallToolRequest, arg
 	}
 
 	r := &run.Options{
-		Analyzers: config.ShadowAnalyzer,
-		Behaviors: behaviors,
-		Functions: args.Functions,
-		Renames:   args.Renames,
-		MaxLines:  maxLines,
-		Filters:   config.NewFilters(filter, config.FilterAll), // We want all fixes, either to apply or preview
+		Analyzers:  config.ShadowAnalyzer,
+		Behaviors:  behaviors,
+		Functions:  args.Functions,
+		Renames:    args.Renames,
+		MaxLines:   maxLines,
+		MaxInitLen: run.DefaultMaxInitLen,
+		Filters:    config.NewFilters(filter, config.All), // We want all fixes, either to apply or preview
 	}
 
-	a := r.New()
+	a := r.Analyzer()
 
 	graph, err := engine.AnalyzePackages(ctx, args.Args, a)
 	if err != nil {

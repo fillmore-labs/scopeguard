@@ -28,7 +28,8 @@ import (
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/mcputil"
 )
 
-func addScopeTool(server *mcp.Server, s *mcputil.ServerState) {
+// registerScopeTool registers the "scope" tool.
+func registerScopeTool(server *mcp.Server, state *mcputil.ServerState) error {
 	tool := &mcp.Tool{
 		Name:  guidance.ScopeToolName,
 		Title: "Scope",
@@ -38,10 +39,16 @@ func addScopeTool(server *mcp.Server, s *mcputil.ServerState) {
 
 	overrides := CommonSchemaOverrides
 
-	c := &ScopeContext{state: s}
-	handler := mcputil.WrapTool(tool, c.Scope, overrides)
+	c := ScopeContext{state: state}
+
+	handler, err := mcputil.WrapTool(tool, c.Scope, overrides)
+	if err != nil {
+		return err
+	}
 
 	server.AddTool(tool, handler)
+
+	return nil
 }
 
 // ScopeContext encapsulates the runtime state required for scope-tightening operations.
@@ -49,16 +56,16 @@ type ScopeContext struct {
 	state *mcputil.ServerState
 }
 
-// ScopeArgs are the input arguments of the [Scope] tool.
+// ScopeArgs are the input arguments of the [ScopeContext.Scope] tool.
 type ScopeArgs struct {
 	engine.Args
-	Safety *engine.SafetyTiers `json:"safety,omitempty" jsonschema:"Filter returned diagnostics by safety tier: safe, unsafe, breaking. Omit to include all tiers. Fix generation is independent of this filter; every fix is assigned a tier, but this filter only narrows which ones appear in the response."`
+	Safety *engine.SafetyTiers `json:"safety,omitempty" jsonschema:"Filter returned diagnostics by safety tier: safe, optional, unsafe, breaking. Omit to include all tiers. Fix generation is independent of this filter; every fix is assigned a tier, but this filter only narrows which ones appear in the response."`
 	Limit  *int                `json:"limit,omitempty"  jsonschema:"Maximum number of preview/unapplied edits to return. Omit for the default (50). Applied edits are always returned. Use summary.total for the full count when results are truncated."`
-	Mode   engine.ProcessMode  `json:"mode,omitzero"    jsonschema:"Processing mode. Omit (default): preview every fix as a diff without writing. 'apply': apply fixes whose IDs are listed in the apply field; all other fixes are still diff-rendered. 'apply_safe': apply every safe fix in one shot; unsafe and breaking fixes are still diff-rendered, never written. To apply unsafe or breaking fixes use 'apply' with explicit IDs (see help topics 'unsafe' and 'breaking')."`
+	Mode   engine.ProcessMode  `json:"mode,omitzero"    jsonschema:"Processing mode. Omit (default): preview every fix as a diff without writing. 'apply': apply fixes whose IDs are listed in the apply field; all other fixes are still diff-rendered. 'apply_safe': apply every safe fix in one shot; optional, unsafe, and breaking fixes are still diff-rendered, never written. To apply optional, unsafe, or breaking fixes use 'apply' with explicit IDs (see help topics 'unsafe' and 'breaking')."`
 	Apply  []engine.EditID     `json:"apply,omitempty"  jsonschema:"Edit IDs to apply. Required and only honored when mode='apply'. Obtain IDs from a prior preview call."`
 }
 
-// ScopeResult is the result of the [Scope] tool.
+// ScopeResult is the result of the [ScopeContext.Scope] tool.
 type ScopeResult struct {
 	Message  string            `json:"message"            jsonschema:"Summary of what was found or applied"`
 	Summary  engine.Counts     `json:"summary"            jsonschema:"Aggregate counts across all fixes (pre-truncation, pre-filter)"`
@@ -69,12 +76,12 @@ type ScopeResult struct {
 // ScopeEdit describes a single scope-tightening edit.
 type ScopeEdit struct {
 	Message string `json:"message"           jsonschema:"Description of the scope issue"`
-	Reason  string `json:"reason,omitzero"   jsonschema:"Why this fix is unsafe or breaking (empty when safe)"`
+	Reason  string `json:"reason,omitzero"   jsonschema:"Why this fix is optional, unsafe, or breaking (empty when safe)"`
 	DiffURI string `json:"diff_uri,omitzero" jsonschema:"URI of the embedded diff resource"`
 	Diff    string `json:"diff,omitempty"    jsonschema:"Unified diff (always present in preview; present for unapplied edits in apply mode)"`
 	engine.Position
 	ID      engine.EditID `json:"id,omitzero"      jsonschema:"Stable identifier for this edit; pass to apply"`
-	Safety  config.Safety `json:"safety"           jsonschema:"Safety tier: safe, unsafe, or breaking"`
+	Safety  config.Safety `json:"safety"           jsonschema:"Safety tier: safe, optional, unsafe, or breaking"`
 	Applied bool          `json:"applied,omitzero" jsonschema:"Whether the edit was written to disk"`
 }
 
@@ -89,14 +96,15 @@ type ScopeEdit struct {
 func (c ScopeContext) Scope(ctx context.Context, req *mcp.CallToolRequest, args ScopeArgs) (*ScopeResult, []mcp.Content, error) {
 	filter := args.Safety.Filter()
 	r := &run.Options{
-		Analyzers: config.ScopeAnalyzer,
-		Behaviors: config.CombineDeclarations,
-		Functions: args.Functions,
-		MaxLines:  maxLines,
-		Filters:   config.NewFilters(filter, config.FilterAll), // We want all fixes, either to apply or preview
+		Analyzers:  config.ScopeAnalyzer,
+		Behaviors:  config.CombineDeclarations,
+		Functions:  args.Functions,
+		MaxLines:   maxLines,
+		MaxInitLen: run.DefaultMaxInitLen,
+		Filters:    config.NewFilters(filter, config.All), // We want all fixes, either to apply or preview
 	}
 
-	a := r.New()
+	a := r.Analyzer()
 
 	graph, err := engine.AnalyzePackages(ctx, args.Args, a)
 	if err != nil {

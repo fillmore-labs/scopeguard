@@ -34,6 +34,7 @@ func MoveToIfInit() {
 	} else {
 		fmt.Println(x)
 	}
+	fmt.Println("done")
 }
 
 // MoveToForInit has a variable that should move into a for init.

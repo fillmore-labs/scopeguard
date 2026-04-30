@@ -62,6 +62,41 @@ func (cm CandidateManager) ResolveInitFieldConflicts(in *inspector.Inspector, co
 	}
 }
 
+func exceedsCombinedInitLen(in *inspector.Inspector, cf astutil.CurrentFile, first astutil.NodeIndex, rest []astutil.NodeIndex, targetNode ast.Node, maxInitLen int) bool {
+	var lhsLen, rhsLen int
+
+	count := 1 + len(rest)
+
+	for i := range count {
+		decl := first
+		if i > 0 {
+			decl = rest[i-1]
+		}
+
+		stmt, ok := decl.Node(in).(*ast.AssignStmt)
+		if !ok || cf.Lines(stmt) > 1 {
+			return false
+		}
+
+		lhsLen += exprListSpan(cf, stmt.Lhs)
+		rhsLen += exprListSpan(cf, stmt.Rhs)
+	}
+
+	sep := 2 * (count - 1)
+	initLen := lhsLen + sep + len(" := ") + rhsLen + sep
+	width, multiline := initHeaderLen(cf, initLen, targetNode)
+
+	return multiline || width > maxInitLen
+}
+
+func exprListSpan(cf astutil.CurrentFile, exprs []ast.Expr) int {
+	if len(exprs) == 0 {
+		return 0
+	}
+
+	return cf.SpanRange(exprs[0].Pos(), exprs[len(exprs)-1].End())
+}
+
 func (cm CandidateManager) setStatus(decls []astutil.NodeIndex, status category.MoveStatus) {
 	for _, decl := range decls {
 		m := cm.candidates[decl]
