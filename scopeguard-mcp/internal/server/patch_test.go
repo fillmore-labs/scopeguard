@@ -40,7 +40,11 @@ func TestPatchScope(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := [...]struct {
 		name    string
@@ -159,7 +163,11 @@ func TestScopeApplyUnknownID(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	srcDir := filepath.Join(testdata, "all")
 
@@ -194,7 +202,11 @@ func TestPatchShadow(t *testing.T) {
 	log := testLogger(t, slog.LevelDebug)
 
 	testdata := analysistest.TestData()
-	s := server.NewMCPServer(log, true)
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	srcDir := filepath.Join(testdata, "rename")
 

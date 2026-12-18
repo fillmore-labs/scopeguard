@@ -37,7 +37,7 @@ type Info struct {
 func InfoOf(category string) *Info {
 	info, ok := infoByCategory[category]
 	if !ok {
-		return &Info{Issue: IssueUnknown, Reason: "Internal error: unknown category " + strconv.Quote(category), Safety: config.Unknown}
+		return &Info{Reason: "Internal error: unknown category " + strconv.Quote(category), Safety: config.Nothing}
 	}
 
 	return info
@@ -52,6 +52,8 @@ var reasons = [...]string{
 	category.MoveBlockedShadowed:         "Shadowed identifier after move: initializer would bind to a different variable; introduce a temporary or skip",
 	category.MoveBlockedTypeChange:       "Inferred type changes for later reassignment: add an explicit type annotation or keep the original declaration in place",
 	category.MoveSideEffects:             "Moving may change evaluation order relative to side effects",
+	category.MoveTerminal:                "Terminal init move: variable cannot leak past the immediately following if/switch; semantically safe, apply if it does not hinder readability",
+	category.MoveWideInit:                "Wide init header (exceeds max-init-len): semantically safe, apply if the single-line header remains readable",
 }
 
 // infoByCategory is an internal map pointing to category info by category.

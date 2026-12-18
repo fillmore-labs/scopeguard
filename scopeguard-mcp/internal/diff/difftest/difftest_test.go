@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -34,8 +35,13 @@ func TestVerifyUnified(t *testing.T) {
 			if len(diff) > 0 {
 				diff = difftest.UnifiedPrefix + diff
 			}
-			if diff != test.Unified {
-				t.Errorf("unified:\n%s\ndiff -u:\n%s", test.Unified, diff)
+			want := test.Unified
+			if runtime.GOOS == "plan9" {
+				// ape/diff omits the "\ No newline at end of file" marker.
+				want = strings.ReplaceAll(want, "\\ No newline at end of file\n", "")
+			}
+			if diff != want {
+				t.Errorf("unified:\n%s\ndiff -u:\n%s", want, diff)
 			}
 		})
 	}

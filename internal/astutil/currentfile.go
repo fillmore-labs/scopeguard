@@ -73,6 +73,24 @@ func (c CurrentFile) Lines(stmt ast.Node) int {
 	return c.line(stmt.End()) - c.line(stmt.Pos()) + 1
 }
 
+// Span returns the byte length of node in the source file, or 0 if invalid.
+func (c CurrentFile) Span(node ast.Node) int {
+	if node == nil {
+		return 0
+	}
+
+	return c.SpanRange(node.Pos(), node.End())
+}
+
+// SpanRange returns the byte length from pos to end in the source file, or 0 if invalid.
+func (c CurrentFile) SpanRange(pos, end token.Pos) int {
+	if !pos.IsValid() || !end.IsValid() {
+		return 0
+	}
+
+	return c.handle.Offset(end) - c.handle.Offset(pos)
+}
+
 // Version returns the Go version string of the current file.
 //
 // See [types.Info.FileVersions].
@@ -103,7 +121,7 @@ func (c CurrentFile) NoLintComment(pos token.Pos) bool {
 		return false // not on this line
 	}
 
-	return CommentHasNoLint(comment)
+	return IsNoLintComment(comment, scopeguard)
 }
 
 var nolintPattern = regexp.MustCompile(`^//\s*nolint:([a-zA-Z0-9,_-]+)`)

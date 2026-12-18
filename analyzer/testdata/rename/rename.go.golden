@@ -90,7 +90,6 @@ func shadowedReturn() {
 	}
 }
 
-
 func typeSwitch() {
 	var item any
 	switch v := item.(type) {

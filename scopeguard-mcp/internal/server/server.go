@@ -27,40 +27,47 @@ import (
 	"runtime/debug"
 	"time"
 
+	mcpskills "github.com/modelcontextprotocol/go-sdk/extensions/skills"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/help"
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/tools"
 )
 
 // NewMCPServer initializes and returns a new instance of a scopeguard MCP server.
-func NewMCPServer(log *slog.Logger, inlineResources bool) *mcp.Server {
+func NewMCPServer(log *slog.Logger, inlineResources bool) (*mcp.Server, error) {
 	version := "unknown"
 	if info, ok := debug.ReadBuildInfo(); ok {
 		version = info.Main.Version
 	}
 
 	impl := &mcp.Implementation{
-		Name:       "scopeguard",
-		Title:      "ScopeGuard MCP",
-		Version:    version,
-		WebsiteURL: "https://fillmore-labs.com/scopeguard/scopeguard-mcp",
+		Name:        "scopeguard",
+		Title:       "ScopeGuard MCP",
+		Description: "The MCP server for the ScopeGuard analyzer",
+		Version:     version,
+		WebsiteURL:  "https://fillmore-labs.com/scopeguard/scopeguard-mcp",
 	}
 
+	caps := &mcp.ServerCapabilities{
+		Resources: &mcp.ResourceCapabilities{},
+		Tools:     &mcp.ToolCapabilities{},
+	}
+
+	caps.AddExtension(mcpskills.ExtensionID, nil)
+
 	opts := &mcp.ServerOptions{
-		Instructions: help.Instructions,
-		Capabilities: &mcp.ServerCapabilities{
-			Tools:     &mcp.ToolCapabilities{},
-			Resources: &mcp.ResourceCapabilities{},
-		},
-		Logger: log,
+		Instructions: instructions,
+		Capabilities: caps,
+		Logger:       log,
 	}
 
 	server := mcp.NewServer(impl, opts)
 
-	tools.AddTools(server, inlineResources)
+	if err := tools.Register(server, inlineResources); err != nil {
+		return nil, fmt.Errorf("initialize MCP server: %w", err)
+	}
 
-	return server
+	return server, nil
 }
 
 // Options for the scopeguard MCP server.
@@ -98,7 +105,10 @@ func (s *Options) Run(ctx context.Context) error {
 		logger = slog.New(slog.NewTextHandler(logFile, nil))
 	}
 
-	server := NewMCPServer(logger, s.InlineResources)
+	server, err := NewMCPServer(logger, s.InlineResources)
+	if err != nil {
+		return err
+	}
 
 	if s.HTTPAddr == "" {
 		// Serve over stdio.
@@ -118,8 +128,8 @@ func (s *Options) Run(ctx context.Context) error {
 	// cors := http.NewCrossOriginProtection()
 	// cors.AddInsecureBypassPattern("http://localhost")
 	handler := mcp.NewStreamableHTTPHandler(getServer, &mcp.StreamableHTTPOptions{
+		// Stateless: true,
 		Logger: logger,
-		// CrossOriginProtection: cors,
 	})
 
 	httpServer := &http.Server{

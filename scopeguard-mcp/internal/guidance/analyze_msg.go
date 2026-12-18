@@ -102,6 +102,21 @@ var AnalyzeRules = Rules[AnalyzeContext]{
 		}, true
 	},
 
+	// Only optional scope suggestions remain.
+	func(f engine.Facts, _ AnalyzeContext) (NextStep, bool) {
+		if f.ByCategory[engine.IssueScope] == 0 || f.BySafety[config.Optional] != f.Total {
+			return NextStep{}, false
+		}
+
+		return NextStep{
+			NextTool: ScopeToolName,
+			Recommendation: fmt.Sprintf(
+				"Preview %d optional scope fix(es): semantically safe; judge readability and apply those that do not hinder clarity.",
+				f.BySafety[config.Optional],
+			),
+		}, true
+	},
+
 	// Scope issues first.
 	func(f engine.Facts, _ AnalyzeContext) (NextStep, bool) {
 		if f.ByCategory[engine.IssueScope] == 0 {

@@ -23,8 +23,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/help"
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/server"
+	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/skills"
 	"fillmore-labs.com/scopeguard/scopeguard-mcp/internal/tools"
 )
 
@@ -33,7 +33,15 @@ func TestHelpTool(t *testing.T) {
 
 	log := testLogger(t, slog.LevelDebug)
 
-	s := server.NewMCPServer(log, true)
+	catalog, err := skills.Load()
+	if err != nil {
+		t.Fatalf("skill.Load() unexpected error: %v", err)
+	}
+
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := [...]struct {
 		name       string
@@ -76,7 +84,7 @@ func TestHelpTool(t *testing.T) {
 					t.Fatalf("CallTool(help topic=%q) error content is %T, want *mcp.TextContent", tt.topic, res.Content[0])
 				}
 
-				for _, topic := range help.AllTopics() {
+				for _, topic := range catalog.Topics().Names() {
 					if !strings.Contains(tc.Text, topic) {
 						t.Errorf("error message missing topic %q: %q", topic, tc.Text)
 					}
@@ -98,23 +106,8 @@ func TestHelpTool(t *testing.T) {
 				t.Errorf("Content missing %q:\n%s", tt.wantSubstr, tc.Text)
 			}
 
-			if tt.topic == "" {
-				return
-			}
-
-			resource, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{
-				URI: tools.HelpPrefix + string(tt.topic),
-			})
-			if err != nil {
-				t.Fatalf("ReadResource(help) returned error: %v", err)
-			}
-
-			if len(resource.Contents) != 1 {
-				t.Fatalf("ReadResource(help) returned %d contents, want 1", len(resource.Contents))
-			}
-
-			if got, want := resource.Contents[0].Text, tc.Text; got != want {
-				t.Errorf("ReadResource(help) returned %q, expected %q", got, want)
+			if strings.HasPrefix(tc.Text, "---") || strings.Contains(tc.Text, "\nname: ") {
+				t.Errorf("CallTool(help topic=%q) unexpectedly includes YAML frontmatter:\n%s", tt.topic, tc.Text)
 			}
 		})
 	}

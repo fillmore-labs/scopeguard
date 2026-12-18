@@ -35,6 +35,8 @@ const allSettings = `{
 	"combine": true,
 	"rename": true,
 	"max-lines": 10,
+	"max-init-len": 80,
+	"terminal-init": false,
 	"conservative": null
 }`
 

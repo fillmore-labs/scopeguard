@@ -108,6 +108,22 @@ var ScopeRules = Rules[ScopeContext]{
 		}, true
 	},
 
+	// Optional diffs: semantically safe, judge readability before applying.
+	func(f engine.Facts, _ ScopeContext) (NextStep, bool) {
+		if f.BySafety[config.Optional] == 0 {
+			return NextStep{}, false
+		}
+
+		return NextStep{
+			NextTool: ScopeToolName,
+			Args:     map[string]any{"mode": "apply", "apply": []string{"... edit id list ..."}},
+			Recommendation: fmt.Sprintf(
+				"Review %d optional diff(s): semantically safe; apply those that do not hinder readability, skip the rest.",
+				f.BySafety[config.Optional],
+			),
+		}, true
+	},
+
 	// Unsafe diffs: guide toward reviewing what's available.
 	func(f engine.Facts, _ ScopeContext) (NextStep, bool) {
 		if f.BySafety[config.Unsafe] == 0 {
@@ -116,7 +132,7 @@ var ScopeRules = Rules[ScopeContext]{
 
 		return NextStep{
 			NextTool: ScopeToolName,
-			Args:     map[string]any{"mode": "apply", "apply": []string{"..."}},
+			Args:     map[string]any{"mode": "apply", "apply": []string{"... edit id list ..."}},
 			Recommendation: fmt.Sprintf(
 				"Review %d unsafe diff(s) before applying (%s).",
 				f.BySafety[config.Unsafe], HelpRef("unsafe"),
@@ -128,7 +144,7 @@ var ScopeRules = Rules[ScopeContext]{
 	func(f engine.Facts, _ ScopeContext) (NextStep, bool) {
 		return NextStep{
 			NextTool: ScopeToolName,
-			Args:     map[string]any{"mode": "apply", "apply": []string{"..."}},
+			Args:     map[string]any{"mode": "apply", "apply": []string{"... edit id list ..."}},
 			Recommendation: fmt.Sprintf(
 				"Review %d breaking diff(s) before applying (%s).",
 				f.BySafety[config.Breaking], HelpRef("breaking"),

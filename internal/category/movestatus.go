@@ -16,9 +16,7 @@
 
 package category
 
-import (
-	"fillmore-labs.com/scopeguard/internal/config"
-)
+import "fillmore-labs.com/scopeguard/internal/config"
 
 // MoveStatus indicates whether a declaration can be moved and why.
 //
@@ -59,6 +57,14 @@ const (
 	// This blocks in safe mode, due to potential side effects.
 	MoveSideEffects // xst
 
+	// MoveTerminal indicates a single declaration immediately precedes a terminal
+	// if/switch statement with no subsequent statements in the block.
+	MoveTerminal // trm
+
+	// MoveWideInit indicates moving into a control-flow initializer produces a
+	// single-line header exceeding max-init-len, with no tighter enclosing block.
+	MoveWideInit // wid
+
 	// MaxMoveStatus is the highest value in the [MoveStatus] enumeration.
 	MaxMoveStatus // MAX
 )
@@ -80,8 +86,11 @@ func (s MoveStatus) Safety() config.Safety {
 	case MoveSideEffects:
 		return config.Unsafe
 
+	case MoveTerminal, MoveWideInit:
+		return config.Optional
+
 	default:
-		return config.Unknown
+		return config.Nothing
 	}
 }
 

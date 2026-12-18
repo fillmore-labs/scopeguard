@@ -33,7 +33,10 @@ func TestPathNotAbsolute(t *testing.T) {
 
 	log := testLogger(t, slog.LevelDebug)
 
-	s := server.NewMCPServer(log, true)
+	s, err := server.NewMCPServer(log, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	tests := [...]struct {
 		name string

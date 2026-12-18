@@ -43,6 +43,20 @@ func TestCategory_Info(t *testing.T) {
 			wantReason: "Type information lost",
 		},
 		{
+			name:       "MoveTerminal",
+			category:   "trm",
+			wantSafety: config.Optional,
+			wantIssue:  IssueScope,
+			wantReason: "Terminal init move",
+		},
+		{
+			name:       "MoveWideInit",
+			category:   "wid",
+			wantSafety: config.Optional,
+			wantIssue:  IssueScope,
+			wantReason: "Wide init header",
+		},
+		{
 			name:       "CategoryNestedAssignment",
 			category:   category.NestedAssignment,
 			wantSafety: config.Safe,
@@ -59,8 +73,7 @@ func TestCategory_Info(t *testing.T) {
 		{
 			name:       "Unknown Category",
 			category:   "unknown_category",
-			wantSafety: config.Unknown,
-			wantIssue:  IssueUnknown,
+			wantSafety: config.Nothing,
 			wantReason: "Internal error",
 		},
 	}
