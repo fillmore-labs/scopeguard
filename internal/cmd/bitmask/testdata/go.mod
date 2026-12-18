@@ -2,7 +2,7 @@ module fillmore-labs.com/scopeguard/internal/cmd/bitmask/testdata
 
 go 1.26.0
 
-require fillmore-labs.com/scopeguard v0.0.8
+require fillmore-labs.com/scopeguard v0.0.9
 
 require (
 	golang.org/x/mod v0.44.0 // indirect

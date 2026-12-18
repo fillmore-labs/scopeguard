@@ -3,7 +3,7 @@ module fillmore-labs.com/scopeguard/scopeguard-mcp
 go 1.26.0
 
 require (
-	fillmore-labs.com/scopeguard v0.0.8
+	fillmore-labs.com/scopeguard v0.0.9
 	github.com/google/go-cmp v0.7.0
 	github.com/google/jsonschema-go v0.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1-0.20261214170414-60f099d3b548
@@ -23,3 +23,5 @@ require (
 )
 
 tool fillmore-labs.com/scopeguard/internal/cmd/bitmask
+
+replace fillmore-labs.com/scopeguard => ..

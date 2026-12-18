@@ -1,11 +1,11 @@
 # scopeguard
 
 [![Go Reference](https://pkg.go.dev/badge/fillmore-labs.com/scopeguard.svg)](https://pkg.go.dev/fillmore-labs.com/scopeguard)
-[![Test](https://github.com/fillmore-labs/scopeguard/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/fillmore-labs/scopeguard/actions/workflows/test.yaml?query=branch%3Amain)
-[![CodeQL](https://github.com/fillmore-labs/scopeguard/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/fillmore-labs/scopeguard/actions/workflows/github-code-scanning/codeql?query=branch%3Amain)
-[![Coverage](https://codecov.io/gh/fillmore-labs/scopeguard/branch/main/graph/badge.svg?token=D7ZKQQKAIG)](https://codecov.io/gh/fillmore-labs/scopeguard/tree/main)
-[![Codeberg Action](https://codeberg.org/fillmore-labs/scopeguard/badges/workflows/test.yaml/badge.svg?branch=main&label=%E2%9B%B0%20Codeberg)](https://codeberg.org/fillmore-labs/scopeguard/actions?workflow=test.yaml)
-[![Codeberg CI](https://ci.codeberg.org/api/badges/15593/status.svg?branch=main)](https://ci.codeberg.org/repos/15593/branches/main)
+[![Test](https://github.com/fillmore-labs/scopeguard/actions/workflows/test.yaml/badge.svg?branch=dev)](https://github.com/fillmore-labs/scopeguard/actions/workflows/test.yaml?query=branch%3Adev)
+[![CodeQL](https://github.com/fillmore-labs/scopeguard/actions/workflows/github-code-scanning/codeql/badge.svg?branch=dev)](https://github.com/fillmore-labs/scopeguard/actions/workflows/github-code-scanning/codeql?query=branch%3Adev)
+[![Coverage](https://codecov.io/gh/fillmore-labs/scopeguard/branch/dev/graph/badge.svg?token=D7ZKQQKAIG)](https://codecov.io/gh/fillmore-labs/scopeguard/tree/dev)
+[![Codeberg Action](https://codeberg.org/fillmore-labs/scopeguard/badges/workflows/test.yaml/badge.svg?branch=dev&label=%E2%9B%B0%20Codeberg)](https://codeberg.org/fillmore-labs/scopeguard/actions?workflow=test.yaml)
+[![Codeberg CI](https://ci.codeberg.org/api/badges/15593/status.svg?branch=dev)](https://ci.codeberg.org/repos/15593/branches/dev)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](https://www.apache.org/licenses/LICENSE-2.0)
 
 `scopeguard` is a Go static analyzer that identifies variables with unnecessarily wide scopes and suggests moving them
@@ -397,7 +397,7 @@ Set to `false` to report candidates without combining them.
 > declaration and condition can hurt clarity (especially in table-driven tests), while still allowing moves into tighter
 > `{ ... }` block scopes.
 
-- **`-max-init-len N`** (default: `80`, `<= 0` disables): Maximum single-line header length (in bytes,
+- **`-max-init-len N`** (default: `120`, `<= 0` disables): Maximum single-line header length (in bytes,
   indentation-independent) for moving declarations into control-flow initializers.
 - **`-terminal-init`** (default: `false`): Allow moving a single declaration into an immediately following terminal `if`
   or `switch` initializer with no subsequent statements in the block.
@@ -595,7 +595,7 @@ destination: .
 plugins:
   - module: fillmore-labs.com/scopeguard
     import: fillmore-labs.com/scopeguard/gclplugin
-    version: v0.0.8
+    version: v0.0.9
 ```
 
 Then run `golangci-lint custom` from your project root. This produces a custom `golangci-lint` executable that can be
@@ -623,7 +623,7 @@ linters:
           rename: true
           combine: true
           max-lines: 10
-          max-init-len: 80
+          max-init-len: 120
           terminal-init: false
 ```
 
